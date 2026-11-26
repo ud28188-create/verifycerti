@@ -28,3 +28,6 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Application architecture
+- Keep certificate data in the single Lovable Cloud backend shared by preview and published deployments; use row-level policies and never expose privileged credentials, because the same dataset must remain safe across hosting URLs.
