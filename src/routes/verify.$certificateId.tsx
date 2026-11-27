@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, BadgeCheck, Ban, CalendarDays, Copy, Download, FileQuestion, ShieldAlert } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Ban, CalendarDays, Copy, Download, FileQuestion, ShieldAlert, ShieldCheck } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { lookupCertificate } from "@/lib/certificate-lookup.functions";
