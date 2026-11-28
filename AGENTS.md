@@ -31,3 +31,4 @@ use the editor.
 
 ## Application architecture
 - Keep certificate data in the single Lovable Cloud backend shared by preview and published deployments; use row-level policies and never expose privileged credentials, because the same dataset must remain safe across hosting URLs.
+- Convert imported ready-made certificates in a browser-only helper and store separate PDF and JPEG files, so public previews need no privileged credentials.

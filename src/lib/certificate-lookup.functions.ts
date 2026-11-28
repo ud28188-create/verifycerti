@@ -34,13 +34,15 @@ export const lookupCertificate = createServerFn({ method: "GET" })
     const certificate = rows?.[0];
     if (!certificate) return null;
 
-    const [pdfUrl, imageUrl, logoUrl] = await Promise.all([
+    const [pdfUrl, imageUrl, logoUrl, pdfDownloadUrl, imageDownloadUrl] = await Promise.all([
       signPublicFile(publicClient, certificate.pdf_path),
       signPublicFile(publicClient, certificate.image_path),
       signPublicFile(publicClient, getJsonString(certificate.public_display_data, "brandLogoPath")),
+      signPublicFile(publicClient, certificate.pdf_path, `${certificate.certificate_id}.pdf`),
+      signPublicFile(publicClient, certificate.image_path, `${certificate.certificate_id}.jpg`),
     ]);
 
-    return { ...certificate, pdfUrl, imageUrl, logoUrl };
+    return { ...certificate, pdfUrl, imageUrl, logoUrl, pdfDownloadUrl, imageDownloadUrl };
   });
 
 function getJsonString(value: Json, key: string) {
@@ -49,8 +51,12 @@ function getJsonString(value: Json, key: string) {
   return typeof entry === "string" ? entry : null;
 }
 
-async function signPublicFile(client: ReturnType<typeof createClient<Database>>, path: string | null) {
+async function signPublicFile(client: ReturnType<typeof createClient<Database>>, path: string | null, downloadName?: string) {
   if (!path) return null;
-  const { data, error } = await client.storage.from("certificate-public-files").createSignedUrl(path, 3600);
+  const { data, error } = await client.storage.from("certificate-public-files").createSignedUrl(
+    path,
+    3600,
+    downloadName ? { download: downloadName } : undefined,
+  );
   return error ? null : data.signedUrl;
 }

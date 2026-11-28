@@ -114,6 +114,7 @@ export function CertificateAdmin({ userId, userEmail }: { userId: string; userEm
   const [issueDraft, setIssueDraft] = useState<IssueDraft>(initialIssue);
   const [issuing, setIssuing] = useState(false);
   const [generatedId, setGeneratedId] = useState<string | null>(null);
+  const [readyUploading, setReadyUploading] = useState(false);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -294,6 +295,113 @@ export function CertificateAdmin({ userId, userEmail }: { userId: string; userEm
     }
   };
 
+  const uploadReadyCertificate = async (brandId: string, idValue: string, file: File) => {
+    const brand = brands.find((item) => item.id === brandId);
+    if (!brand) {
+      toast.error("Choose a brand before uploading the certificate.");
+      return false;
+    }
+
+    setReadyUploading(true);
+    const uploadedPaths: string[] = [];
+    const cleanupFiles = async () => {
+      if (uploadedPaths.length) {
+        await supabase.storage.from("certificate-public-files").remove(uploadedPaths).catch(() => undefined);
+      }
+    };
+
+    try {
+      const { convertReadyCertificate, getReadyCertificateFileError, normalizeReadyCertificateId } = await import("@/lib/ready-certificate");
+      const fileError = getReadyCertificateFileError(file);
+      const certificateId = normalizeReadyCertificateId(idValue);
+      if (fileError) {
+        toast.error(fileError);
+        return false;
+      }
+      if (!certificateId || certificateId.length > 128) {
+        toast.error("Enter a Certificate ID of 1 to 128 characters.");
+        return false;
+      }
+
+      const { pdfBytes, jpegBytes } = await convertReadyCertificate(file);
+      const fileKey = crypto.randomUUID();
+      const pdfPath = `ready/${fileKey}.pdf`;
+      const imagePath = `ready/${fileKey}.jpg`;
+      const storage = supabase.storage.from("certificate-public-files");
+
+      const { error: pdfUploadError } = await storage.upload(pdfPath, pdfBytes, {
+        contentType: "application/pdf",
+        cacheControl: "3600",
+        upsert: false,
+      });
+      if (pdfUploadError) throw new Error("The certificate PDF could not be stored.");
+      uploadedPaths.push(pdfPath);
+
+      const { error: imageUploadError } = await storage.upload(imagePath, jpegBytes, {
+        contentType: "image/jpeg",
+        cacheControl: "3600",
+        upsert: false,
+      });
+      if (imageUploadError) throw new Error("The JPG preview could not be stored.");
+      uploadedPaths.push(imagePath);
+
+      const title = file.name.replace(/\.[^.]+$/, "").trim() || "Certificate";
+      const publicDisplayData: Json = {
+        certificateSource: "ready-made",
+        brandName: brand.name,
+        brandSlug: brand.slug,
+        brandLogoPath: brand.logo_path,
+        primaryColor: brand.primary_color,
+        secondaryColor: brand.secondary_color,
+        certificateFooter: brand.certificate_footer,
+        recipientName: "Ready-made certificate",
+        certificateTitle: title,
+        courseName: "",
+        description: "",
+        issueDate: new Date().toISOString().slice(0, 10),
+        expiryDate: null,
+      };
+      const { data: certificate, error: insertError } = await supabase
+        .from("certificates")
+        .insert({
+          certificate_id: certificateId,
+          brand_id: brand.id,
+          recipient_name: "Ready-made certificate",
+          certificate_title: title,
+          pdf_path: pdfPath,
+          image_path: imagePath,
+          public_display_data: publicDisplayData,
+          created_by: userId,
+        })
+        .select("*")
+        .single();
+
+      if (insertError || !certificate) {
+        await cleanupFiles();
+        uploadedPaths.length = 0;
+        toast.error(insertError?.code === "23505" ? "That Certificate ID already exists. Choose another ID." : "The certificate record could not be saved.");
+        return false;
+      }
+
+      const { error: activityError } = await supabase.from("certificate_activity_logs").insert({
+        certificate_uuid: certificate.id,
+        action: "uploaded",
+        performed_by: userId,
+        details: { source: "ready_made_upload" },
+      });
+      if (activityError) toast.error("The certificate was uploaded, but its activity record could not be saved.");
+      else toast.success("Certificate uploaded and available for public verification.");
+      await refresh();
+      return true;
+    } catch {
+      await cleanupFiles();
+      toast.error("The certificate could not be uploaded. Check the file and try again.");
+      return false;
+    } finally {
+      setReadyUploading(false);
+    }
+  };
+
   const changeCertificateStatus = async (certificate: Certificate) => {
     const isRevoked = certificate.verification_status === "revoked";
     const update = isRevoked
@@ -371,7 +479,7 @@ export function CertificateAdmin({ userId, userEmail }: { userId: string; userEm
 
           {loading ? <div className="py-16 text-center text-sm text-muted-foreground">Loading records…</div> : null}
           {!loading && panel === "overview" ? (
-            <Overview brands={brands} templates={templates} certificates={certificates} activity={activity} active={activeCount} revoked={revokedCount} expired={expiredCount} />
+            <Overview brands={brands} templates={templates} certificates={certificates} activity={activity} active={activeCount} revoked={revokedCount} expired={expiredCount} uploading={readyUploading} onUpload={uploadReadyCertificate} />
           ) : null}
           {!loading && panel === "brands" ? (
             <BrandManagement brands={brands} draft={brandDraft} setDraft={setBrandDraft} editingId={editingBrandId} saving={brandSaving} onSave={(event) => void saveBrand(event)} onEdit={editBrand} onToggle={(brand) => void toggleBrand(brand)} onCancel={() => { setBrandDraft(blankBrand); setEditingBrandId(null); }} />
@@ -393,8 +501,9 @@ export function CertificateAdmin({ userId, userEmail }: { userId: string; userEm
   );
 }
 
-function Overview({ brands, templates, certificates, activity, active, revoked, expired }: {
+function Overview({ brands, templates, certificates, activity, active, revoked, expired, uploading, onUpload }: {
   brands: Brand[]; templates: Template[]; certificates: Certificate[]; activity: ActivityLog[]; active: number; revoked: number; expired: number;
+  uploading: boolean; onUpload: (brandId: string, certificateId: string, file: File) => Promise<boolean>;
 }) {
   const metrics = [
     { label: "Certificates issued", value: certificates.length, icon: Award },
@@ -415,12 +524,59 @@ function Overview({ brands, templates, certificates, activity, active, revoked, 
           </div>
         ))}
       </section>
+      <ReadyCertificateUpload brands={brands} uploading={uploading} onUpload={onUpload} />
       <section>
         <div className="flex items-center justify-between border-b border-border pb-3"><h2 className="font-semibold">Recent certificates</h2><span className="text-xs text-muted-foreground">Latest issued</span></div>
         {recent.length ? <div className="divide-y divide-border">{recent.map((certificate) => <CertificateRow key={certificate.id} certificate={certificate} brands={brands} />)}</div> : <EmptyState title="No certificates issued" text="Issued certificates will appear here." />}
         {activity.length ? <p className="mt-4 text-xs text-muted-foreground">{activity.length} recent activity records available.</p> : null}
       </section>
     </div>
+  );
+}
+
+function ReadyCertificateUpload({ brands, uploading, onUpload }: {
+  brands: Brand[]; uploading: boolean; onUpload: (brandId: string, certificateId: string, file: File) => Promise<boolean>;
+}) {
+  const [brandId, setBrandId] = useState("");
+  const [certificateId, setCertificateId] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!file) return;
+    const uploaded = await onUpload(brandId, certificateId, file);
+    if (uploaded) {
+      setBrandId("");
+      setCertificateId("");
+      setFile(null);
+      event.currentTarget.reset();
+    }
+  };
+
+  return (
+    <section className="space-y-4 border-t-2 border-primary pt-5">
+      <div>
+        <h2 className="font-semibold">Upload a ready-made certificate</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Add a finished PDF or image to public verification.</p>
+      </div>
+      <form onSubmit={(event) => void submit(event)} className="grid gap-4 lg:grid-cols-[minmax(160px,0.8fr)_minmax(180px,0.9fr)_minmax(220px,1.2fr)_auto] lg:items-end">
+        <Field label="Brand">
+          <Select value={brandId} onValueChange={setBrandId} required>
+            <SelectTrigger><SelectValue placeholder="Select a brand" /></SelectTrigger>
+            <SelectContent>{brands.filter((brand) => brand.is_active).map((brand) => <SelectItem key={brand.id} value={brand.id}>{brand.name}</SelectItem>)}</SelectContent>
+          </Select>
+        </Field>
+        <Field label="Certificate ID">
+          <Input value={certificateId} onChange={(event) => setCertificateId(event.target.value)} placeholder="CERT-ORG-2026-001" maxLength={128} required />
+        </Field>
+        <Field label="Certificate file (PDF, JPG, PNG)">
+          <Input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(event) => setFile(event.target.files?.[0] ?? null)} required />
+        </Field>
+        <Button type="submit" disabled={uploading || !brands.some((brand) => brand.is_active)}>
+          <Upload aria-hidden="true" /> {uploading ? "Uploading…" : "Upload certificate"}
+        </Button>
+      </form>
+    </section>
   );
 }
 

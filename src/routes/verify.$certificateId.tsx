@@ -10,6 +10,8 @@ type LookupRow = Database["public"]["Functions"]["lookup_certificate"]["Returns"
   pdfUrl: string | null;
   imageUrl: string | null;
   logoUrl: string | null;
+  pdfDownloadUrl: string | null;
+  imageDownloadUrl: string | null;
 };
 
 export const Route = createFileRoute("/verify/$certificateId")({
@@ -55,6 +57,7 @@ function CertificatePage() {
   const footer = getDisplayString(display, "certificateFooter");
   const primaryColor = getDisplayString(display, "primaryColor");
   const secondaryColor = getDisplayString(display, "secondaryColor");
+  const isReadyMadeCertificate = getDisplayString(display, "certificateSource") === "ready-made";
   const brandStyle: CSSProperties = {};
   if (primaryColor) brandStyle["--brand-primary" as keyof CSSProperties] = primaryColor as never;
   if (secondaryColor) brandStyle["--brand-secondary" as keyof CSSProperties] = secondaryColor as never;
@@ -89,29 +92,57 @@ function CertificatePage() {
         </div>
 
         <div className="grid gap-8 py-8 lg:grid-cols-[1.1fr_0.9fr]">
-          <section className="certificate-sheet flex min-h-[390px] flex-col justify-between p-8 sm:p-12" aria-label="Certificate details">
-            <div className="relative">
-              {certificate.logoUrl ? (
-                <img src={certificate.logoUrl} alt={`${brandName} logo`} className="mb-5 max-h-12 max-w-40 object-contain object-left" />
-              ) : null}
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">{brandName}</p>
-              <h2 className="mt-5 font-serif text-3xl leading-tight sm:text-4xl">{title}</h2>
-              <p className="mt-8 text-xs uppercase tracking-[0.12em] text-muted-foreground">Presented to</p>
-              <p className="mt-2 font-serif text-2xl sm:text-3xl">{recipientName}</p>
-              {courseName ? <p className="mt-3 text-sm text-muted-foreground">{courseName}</p> : null}
-              {description ? <p className="mt-5 max-w-lg text-sm leading-6 text-muted-foreground">{description}</p> : null}
-            </div>
-            <div className="relative mt-10 flex flex-wrap items-end justify-between gap-6 border-t border-border pt-5">
-              <div className="text-xs text-muted-foreground">
-                <p>Certificate ID</p>
-                <p className="mt-1 font-mono text-foreground">{certificate.certificate_id}</p>
+          <section className={`certificate-sheet flex min-h-[390px] flex-col ${isReadyMadeCertificate && certificate.imageUrl ? "p-0" : "justify-between p-8 sm:p-12"}`} aria-label="Certificate details" style={brandStyle}>
+            {isReadyMadeCertificate && certificate.imageUrl ? (
+              <div className="relative flex min-h-[390px] flex-1 flex-col">
+                <div className="relative flex items-center justify-between gap-4 border-b border-border bg-background px-5 py-4 sm:px-8" style={{ borderColor: "var(--brand-primary)" }}>
+                  <div className="flex min-w-0 items-center gap-3">
+                    {certificate.logoUrl ? <img src={certificate.logoUrl} alt={`${brandName} logo`} className="size-10 shrink-0 object-contain" /> : null}
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold uppercase tracking-[0.12em]" style={{ color: "var(--brand-primary)" }}>{brandName}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">Official certificate record</p>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 gap-1.5" aria-label="Selected brand colors">
+                    <span className="size-3 rounded-full" style={{ backgroundColor: primaryColor ?? "var(--primary)" }} />
+                    <span className="size-3 rounded-full" style={{ backgroundColor: secondaryColor ?? "var(--secondary)" }} />
+                  </div>
+                </div>
+                <div className="relative flex flex-1 items-center justify-center bg-background p-3 sm:p-5">
+                  <img src={certificate.imageUrl} alt={`${brandName} ready-made certificate`} className="max-h-[68vh] w-full object-contain" />
+                </div>
+                <div className="relative mt-auto flex flex-wrap items-end justify-between gap-4 border-t border-border px-5 py-4 text-xs sm:px-8" style={{ borderColor: "var(--brand-primary)" }}>
+                  <div><p className="text-muted-foreground">Certificate ID</p><p className="mt-1 break-all font-mono text-foreground">{certificate.certificate_id}</p></div>
+                  <p className="text-right text-muted-foreground">Issued {formatDate(certificate.issue_date)}</p>
+                  {footer ? <p className="w-full text-muted-foreground">{footer}</p> : null}
+                </div>
               </div>
-              <div className="text-right text-xs text-muted-foreground">
-                <p>Issued {formatDate(certificate.issue_date)}</p>
-                {certificate.expiry_date ? <p className="mt-1">Expires {formatDate(certificate.expiry_date)}</p> : null}
-              </div>
-            </div>
-            {footer ? <p className="relative mt-5 text-xs text-muted-foreground">{footer}</p> : null}
+            ) : (
+              <>
+                <div className="relative">
+                  {certificate.logoUrl ? (
+                    <img src={certificate.logoUrl} alt={`${brandName} logo`} className="mb-5 max-h-12 max-w-40 object-contain object-left" />
+                  ) : null}
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">{brandName}</p>
+                  <h2 className="mt-5 font-serif text-3xl leading-tight sm:text-4xl">{title}</h2>
+                  <p className="mt-8 text-xs uppercase tracking-[0.12em] text-muted-foreground">Presented to</p>
+                  <p className="mt-2 font-serif text-2xl sm:text-3xl">{recipientName}</p>
+                  {courseName ? <p className="mt-3 text-sm text-muted-foreground">{courseName}</p> : null}
+                  {description ? <p className="mt-5 max-w-lg text-sm leading-6 text-muted-foreground">{description}</p> : null}
+                </div>
+                <div className="relative mt-10 flex flex-wrap items-end justify-between gap-6 border-t border-border pt-5">
+                  <div className="text-xs text-muted-foreground">
+                    <p>Certificate ID</p>
+                    <p className="mt-1 font-mono text-foreground">{certificate.certificate_id}</p>
+                  </div>
+                  <div className="text-right text-xs text-muted-foreground">
+                    <p>Issued {formatDate(certificate.issue_date)}</p>
+                    {certificate.expiry_date ? <p className="mt-1">Expires {formatDate(certificate.expiry_date)}</p> : null}
+                  </div>
+                </div>
+                {footer ? <p className="relative mt-5 text-xs text-muted-foreground">{footer}</p> : null}
+              </>
+            )}
           </section>
 
           <aside className="space-y-6">
@@ -131,14 +162,17 @@ function CertificatePage() {
               <div className="col-span-2"><dt className="text-muted-foreground">Record number</dt><dd className="mt-1 break-all font-mono text-sm">{certificate.certificate_id}</dd></div>
             </dl>
             <div className="flex flex-wrap gap-2 border-t border-border pt-5">
-              {certificate.pdfUrl ? (
-                <Button asChild><a href={certificate.pdfUrl} download={`${certificate.certificate_id}.pdf`} target="_blank" rel="noreferrer"><Download aria-hidden="true" /> Download PDF</a></Button>
+              {certificate.pdfDownloadUrl ? (
+                <Button asChild><a href={certificate.pdfDownloadUrl}><Download aria-hidden="true" /> Download PDF</a></Button>
+              ) : null}
+              {certificate.imageDownloadUrl ? (
+                <Button asChild variant="outline"><a href={certificate.imageDownloadUrl}><Download aria-hidden="true" /> Download JPG</a></Button>
               ) : null}
               <Button type="button" variant="outline" onClick={() => void copyLink()}>
                 <Copy aria-hidden="true" /> {copied ? "Copied" : "Copy verification link"}
               </Button>
             </div>
-            {certificate.imageUrl ? <img src={certificate.imageUrl} alt="Certificate preview" className="w-full rounded-sm border border-border" /> : null}
+            {certificate.imageUrl && !isReadyMadeCertificate ? <img src={certificate.imageUrl} alt="Certificate preview" className="w-full rounded-sm border border-border" /> : null}
           </aside>
         </div>
         <div className="flex items-center gap-2 border-t border-border pt-4 text-xs text-muted-foreground">
