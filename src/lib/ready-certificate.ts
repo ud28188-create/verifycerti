@@ -91,7 +91,7 @@ async function renderPdfPageAsJpeg(bytes: Uint8Array) {
     canvas.height = Math.max(1, Math.ceil(viewport.height));
     const context = canvas.getContext("2d", { alpha: false });
     if (!context) throw new Error("The PDF preview could not be prepared.");
-    await page.render({ canvasContext: context, viewport }).promise;
+    await page.render({ canvas, canvasContext: context, viewport }).promise;
     const jpegBlob = await canvasToJpeg(canvas);
     return new Uint8Array(await jpegBlob.arrayBuffer());
   } finally {
