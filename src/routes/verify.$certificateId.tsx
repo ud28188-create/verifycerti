@@ -1,8 +1,9 @@
 import { useState, type CSSProperties } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, BadgeCheck, Ban, CalendarDays, Copy, Download, FileQuestion, ShieldAlert, ShieldCheck } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Ban, CalendarDays, Copy, Download, FileQuestion, ShieldAlert, ShieldCheck, ZoomIn } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { lookupCertificate } from "@/lib/certificate-lookup.functions";
 import type { Database, Json } from "@/integrations/supabase/types";
 
@@ -32,6 +33,7 @@ export const Route = createFileRoute("/verify/$certificateId")({
 function CertificatePage() {
   const certificate = Route.useLoaderData() as LookupRow | null;
   const [copied, setCopied] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   if (!certificate) {
     return (
@@ -109,7 +111,19 @@ function CertificatePage() {
                   </div>
                 </div>
                 <div className="relative flex flex-1 items-center justify-center bg-background p-3 sm:p-5">
-                  <img src={certificate.imageUrl} alt={`${brandName} ready-made certificate`} className="max-h-[68vh] w-full object-contain" />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    aria-label={`Enlarge ${brandName} certificate preview`}
+                    title="Enlarge certificate preview"
+                    onClick={() => setPreviewOpen(true)}
+                    className="group relative h-auto w-full cursor-zoom-in p-0 hover:bg-transparent"
+                  >
+                    <img src={certificate.imageUrl} alt={`${brandName} ready-made certificate`} className="max-h-[68vh] w-full object-contain" />
+                    <span className="absolute right-3 top-3 flex size-9 items-center justify-center rounded-full border border-border bg-background/90 text-foreground shadow-sm">
+                      <ZoomIn aria-hidden="true" />
+                    </span>
+                  </Button>
                 </div>
                 <div className="relative mt-auto flex flex-wrap items-end justify-between gap-4 border-t border-border px-5 py-4 text-xs sm:px-8" style={{ borderColor: "var(--brand-primary)" }}>
                   <div><p className="text-muted-foreground">Certificate ID</p><p className="mt-1 break-all font-mono text-foreground">{certificate.certificate_id}</p></div>
@@ -172,13 +186,43 @@ function CertificatePage() {
                 <Copy aria-hidden="true" /> {copied ? "Copied" : "Copy verification link"}
               </Button>
             </div>
-            {certificate.imageUrl && !isReadyMadeCertificate ? <img src={certificate.imageUrl} alt="Certificate preview" className="w-full rounded-sm border border-border" /> : null}
+            {certificate.imageUrl && !isReadyMadeCertificate ? (
+              <Button
+                type="button"
+                variant="ghost"
+                aria-label={`Enlarge ${brandName} certificate preview`}
+                title="Enlarge certificate preview"
+                onClick={() => setPreviewOpen(true)}
+                className="group relative h-auto w-full cursor-zoom-in p-0 hover:bg-transparent"
+              >
+                <img src={certificate.imageUrl} alt={`${brandName} certificate preview`} className="w-full rounded-sm border border-border" />
+                <span className="absolute right-3 top-3 flex size-9 items-center justify-center rounded-full border border-border bg-background/90 text-foreground shadow-sm">
+                  <ZoomIn aria-hidden="true" />
+                </span>
+              </Button>
+            ) : null}
           </aside>
         </div>
         <div className="flex items-center gap-2 border-t border-border pt-4 text-xs text-muted-foreground">
           <CalendarDays className="size-4" aria-hidden="true" /> Status shown reflects the issuer’s latest record.
         </div>
       </div>
+      {certificate.imageUrl ? (
+        <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
+          <DialogContent className="fixed inset-3 left-1/2 top-1/2 flex h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] max-w-none -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-hidden border-border bg-background p-4 sm:h-[calc(100dvh-3rem)] sm:w-[calc(100vw-3rem)] sm:p-6">
+            <DialogHeader className="pr-10">
+              <DialogTitle className="flex items-center gap-3">
+                {certificate.logoUrl ? <img src={certificate.logoUrl} alt="" className="size-10 shrink-0 rounded-sm border border-border bg-background p-1 object-contain" /> : null}
+                <span className="truncate">{brandName}</span>
+              </DialogTitle>
+              <DialogDescription>Certificate ID {certificate.certificate_id}</DialogDescription>
+            </DialogHeader>
+            <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto rounded-sm bg-muted p-2 sm:p-5">
+              <img src={certificate.imageUrl} alt={`${brandName} certificate, ID ${certificate.certificate_id}`} className="max-h-full max-w-full object-contain" />
+            </div>
+          </DialogContent>
+        </Dialog>
+      ) : null}
     </PublicShell>
   );
 }
@@ -192,7 +236,6 @@ function PublicShell({ children }: { children: React.ReactNode }) {
             <span className="flex size-9 items-center justify-center rounded-md bg-primary text-primary-foreground"><ShieldCheck className="size-5" /></span>
             CertiVerify
           </Link>
-          <Button asChild variant="ghost" size="sm"><Link to="/auth">Administrator access</Link></Button>
         </div>
       </header>
       <main className="page-enter px-5 sm:px-8">{children}</main>

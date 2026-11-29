@@ -8,3 +8,4 @@
 - [ ] Finish certificate search, revocation, and verification activity views.
 - [ ] Verify the public lookup and signed-in administrator workflows.
 - [ ] Add administrator uploads for ready-made PDF/JPG/PNG certificates with public branded previews and PDF/JPG downloads.
+- [x] Add the green CertiVerify favicon, remove administrator access from certificate previews, and enable full-screen certificate preview with selected brand logo.
