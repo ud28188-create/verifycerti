@@ -6,6 +6,10 @@ import type { Database, Json } from "@/integrations/supabase/types";
 
 const lookupInput = z.object({ certificateId: z.string().trim().min(1).max(128) });
 
+export function canExposeCertificateFiles(verificationStatus: string) {
+  return verificationStatus !== "revoked";
+}
+
 export const lookupCertificate = createServerFn({ method: "GET" })
   .inputValidator((input) => lookupInput.parse(input))
   .handler(async ({ data }) => {
@@ -34,12 +38,13 @@ export const lookupCertificate = createServerFn({ method: "GET" })
     const certificate = rows?.[0];
     if (!certificate) return null;
 
+    const canExposeFiles = canExposeCertificateFiles(certificate.verification_status);
     const [pdfUrl, imageUrl, logoUrl, pdfDownloadUrl, imageDownloadUrl] = await Promise.all([
-      signPublicFile(publicClient, certificate.pdf_path),
-      signPublicFile(publicClient, certificate.image_path),
-      signPublicFile(publicClient, getJsonString(certificate.public_display_data, "brandLogoPath")),
-      signPublicFile(publicClient, certificate.pdf_path, `${certificate.certificate_id}.pdf`),
-      signPublicFile(publicClient, certificate.image_path, `${certificate.certificate_id}.jpg`),
+      signPublicFile(publicClient, canExposeFiles ? certificate.pdf_path : null),
+      signPublicFile(publicClient, canExposeFiles ? certificate.image_path : null),
+      signPublicFile(publicClient, canExposeFiles ? getJsonString(certificate.public_display_data, "brandLogoPath") : null),
+      signPublicFile(publicClient, canExposeFiles ? certificate.pdf_path : null, `${certificate.certificate_id}.pdf`),
+      signPublicFile(publicClient, canExposeFiles ? certificate.image_path : null, `${certificate.certificate_id}.jpg`),
     ]);
 
     return { ...certificate, pdfUrl, imageUrl, logoUrl, pdfDownloadUrl, imageDownloadUrl };

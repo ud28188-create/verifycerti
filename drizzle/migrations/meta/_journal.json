@@ -15,6 +15,13 @@
       "when": 1795681704143,
       "tag": "0001_certificate_access_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795928523972,
+      "tag": "0002_scope_public_certificate_file_reads",
+      "breakpoints": true
     }
   ]
 }
